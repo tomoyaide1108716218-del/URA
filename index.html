@@ -1,0 +1,1864 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+<meta name="referrer" content="no-referrer">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self' 'unsafe-inline' blob: data:; connect-src https://generativelanguage.googleapis.com; img-src 'self' blob: data:; media-src 'self' blob: data:;">
+<title>国立URA実務・意思決定シミュレーター v3.3</title>
+<style>
+  :root {
+    --sky-top: #0ea5e9;
+    --sky-bot: #bae6fd;
+    --card: #fffdf7;
+    --white: #ffffff;
+    --ink: #1e293b;
+    --muted: #64748b;
+    --line: #cbd5e1;
+    --blue: #2563eb;
+    --green: #059669;
+    --amber: #d97706;
+    --purple: #7c3aed;
+    --pink: #db2777;
+    --red: #dc2626;
+    --safe-top: env(safe-area-inset-top, 0px);
+    --safe-bot: env(safe-area-inset-bottom, 0px);
+  }
+  * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+  html, body {
+    margin: 0; padding: 0; height: 100dvh; width: 100%;
+    font-family: -apple-system, BlinkMacSystemFont, "Hiragino Kaku Gothic ProN", "Yu Gothic", sans-serif;
+    color: var(--ink);
+    background: linear-gradient(180deg, var(--sky-top) 0%, var(--sky-bot) 100%);
+    overflow: hidden;
+  }
+  input, select, textarea, button { font-family: inherit; font-size: 16px; color: var(--ink); }
+  button {
+    cursor: pointer; border: 1px solid var(--line); background: var(--white);
+    border-radius: 10px; padding: 8px 12px; font-weight: 600; transition: transform .08s, background .15s;
+  }
+  button:active { transform: scale(0.98); }
+  button.primary { background: var(--blue); color: #fff; border-color: var(--blue); }
+  button.green { background: var(--green); color: #fff; border-color: var(--green); }
+  button.amber { background: var(--amber); color: #fff; border-color: var(--amber); }
+  button.purple { background: var(--purple); color: #fff; border-color: var(--purple); }
+  button.pink { background: var(--pink); color: #fff; border-color: var(--pink); }
+  button.danger { background: var(--red); color: #fff; border-color: var(--red); }
+  button:disabled { opacity: 0.45; cursor: not-allowed; }
+
+  #app {
+    display: flex; flex-direction: column; height: 100dvh; width: 100%;
+    padding-top: var(--safe-top); padding-bottom: var(--safe-bot);
+  }
+  /* Fixed HUD */
+  .hud {
+    background: rgba(255, 253, 247, 0.94); backdrop-filter: blur(8px);
+    border-bottom: 1px solid var(--line); padding: 6px 10px;
+    display: flex; align-items: center; justify-content: space-between; gap: 6px;
+    flex-shrink: 0; z-index: 20;
+  }
+  .hud-stats {
+    display: grid; grid-template-columns: repeat(5, minmax(0, 1fr));
+    gap: 4px; flex: 1;
+  }
+  .hud-pill {
+    background: var(--white); border: 1px solid #e2e8f0; border-radius: 8px;
+    padding: 3px 5px; text-align: center; line-height: 1.15;
+  }
+  .hud-pill .k { font-size: 10px; color: var(--muted); display: block; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .hud-pill .v { font-size: 12px; font-weight: 700; color: var(--ink); }
+  .hud-pill.warn .v { color: var(--red); }
+  .hud-gear { padding: 6px 9px; font-size: 16px; border-radius: 8px; flex-shrink: 0; }
+
+  /* Main View */
+  .main { flex: 1; overflow: hidden; position: relative; display: flex; flex-direction: column; }
+  .tab-pane { display: none; flex: 1; overflow-y: auto; padding: 10px 12px 16px; }
+  .tab-pane.active { display: flex; flex-direction: column; gap: 10px; }
+  .tab-pane.map-pane { padding: 0; overflow: hidden; }
+
+  /* Cards */
+  .card {
+    background: var(--card); border: 1px solid #e2e8f0; border-radius: 14px;
+    padding: 12px; box-shadow: 0 2px 8px rgba(15, 23, 42, 0.06);
+  }
+  .card h3 { margin: 0 0 6px; font-size: 15px; display: flex; align-items: center; justify-content: space-between; gap: 6px; }
+  .badge {
+    display: inline-block; font-size: 11px; font-weight: 700; padding: 2px 7px;
+    border-radius: 999px; background: #e0f2fe; color: #0369a1;
+  }
+  .badge.red { background: #fee2e2; color: #b91c1c; }
+  .badge.amber { background: #fef3c7; color: #b45309; }
+  .badge.green { background: #d1fae5; color: #047857; }
+  .badge.purple { background: #ede9fe; color: #6d28d9; }
+  .badge.pink { background: #fce7f3; color: #be185d; }
+  .muted { color: var(--muted); font-size: 12px; }
+  .small { font-size: 12px; line-height: 1.45; }
+
+  /* Map Pane */
+  .map-stage {
+    position: relative; flex: 1; min-height: 220px; width: 100%; overflow: hidden;
+    display: flex; flex-direction: column;
+  }
+  .map-banner {
+    position: absolute; top: 8px; left: 8px; right: 8px; z-index: 5;
+    display: flex; flex-wrap: wrap; gap: 5px; pointer-events: none;
+  }
+  .map-banner .chip {
+    background: rgba(255,253,247,0.92); border: 1px solid #cbd5e1;
+    border-radius: 999px; padding: 3px 9px; font-size: 11px; font-weight: 700;
+    pointer-events: auto;
+  }
+  #mapSvg { width: 100%; height: 100%; display: block; }
+  .hub-node { cursor: pointer; transition: opacity .15s; }
+  .hub-node:hover { opacity: 0.92; }
+
+  .map-bottom {
+    background: rgba(255, 253, 247, 0.96); border-top: 1px solid var(--line);
+    padding: 8px 10px 6px; display: flex; flex-direction: column; gap: 6px;
+    flex-shrink: 0; max-height: 46%; overflow-y: auto;
+  }
+  .gate-bar { display: flex; gap: 4px; align-items: center; }
+  .gate-step {
+    flex: 1; text-align: center; font-size: 10px; font-weight: 700; padding: 4px 2px;
+    border-radius: 6px; background: #e2e8f0; color: #475569;
+  }
+  .gate-step.done { background: #d1fae5; color: #065f46; }
+  .gate-step.cur { background: var(--blue); color: #fff; }
+  .gate-step.hold { background: #fee2e2; color: #b91c1c; }
+
+  .action-row { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 6px; }
+  .action-btn {
+    text-align: left; padding: 8px; border-radius: 10px; background: var(--white);
+    border: 1px solid #cbd5e1; display: flex; flex-direction: column; gap: 2px;
+  }
+  .action-btn .t { font-size: 13px; font-weight: 700; }
+  .action-btn .d { font-size: 11px; color: var(--muted); font-weight: 400; }
+
+  .dock {
+    display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); gap: 4px;
+    padding: 6px 8px; background: #f8fafc; border-top: 1px solid var(--line); flex-shrink: 0;
+  }
+  .dock button { padding: 6px 2px; font-size: 11px; border-radius: 8px; white-space: nowrap; }
+
+  /* Bottom Nav */
+  .nav {
+    display: grid; grid-template-columns: repeat(3, 1fr);
+    background: var(--white); border-top: 1px solid var(--line); flex-shrink: 0;
+  }
+  .nav button {
+    border: none; border-radius: 0; padding: 10px 4px; font-size: 13px;
+    background: var(--white); color: var(--muted); border-top: 3px solid transparent;
+  }
+  .nav button.active { color: var(--blue); border-top-color: var(--blue); background: #f0f9ff; }
+
+  /* Modal / Overlay */
+  .overlay {
+    position: fixed; inset: 0; background: rgba(15, 23, 42, 0.45);
+    display: none; align-items: flex-end; justify-content: center; z-index: 50;
+    padding-top: var(--safe-top); padding-bottom: var(--safe-bot);
+  }
+  .overlay.open { display: flex; }
+  .sheet {
+    width: 100%; max-width: 720px; max-height: 88dvh; background: var(--card);
+    border-radius: 18px 18px 0 0; display: flex; flex-direction: column; overflow: hidden;
+    box-shadow: 0 -6px 24px rgba(15, 23, 42, 0.2);
+  }
+  .sheet-head {
+    padding: 12px 14px; background: var(--white); border-bottom: 1px solid var(--line);
+    display: flex; align-items: center; justify-content: space-between;
+  }
+  .sheet-head h2 { margin: 0; font-size: 16px; }
+  .sheet-body { padding: 12px 14px; overflow-y: auto; display: flex; flex-direction: column; gap: 10px; }
+
+  /* Baki Fullscreen VN */
+  .vn-overlay {
+    position: fixed; inset: 0; z-index: 60; display: none; flex-direction: column;
+    background: linear-gradient(180deg, #e0f2fe 0%, #fffdf7 100%);
+    padding-top: var(--safe-top); padding-bottom: var(--safe-bot);
+  }
+  .vn-overlay.open { display: flex; }
+  .vn-top {
+    padding: 8px 12px; display: flex; align-items: center; justify-content: space-between;
+    background: rgba(255,255,255,0.9); border-bottom: 1px solid var(--line);
+  }
+  .vn-media {
+    height: 30dvh; min-height: 150px; background: #cbd5e1; position: relative;
+    display: flex; align-items: center; justify-content: center; overflow: hidden;
+    border-bottom: 1px solid var(--line);
+  }
+  .vn-media img, .vn-media video { width: 100%; height: 100%; object-fit: cover; }
+  .vn-media-controls {
+    position: absolute; bottom: 6px; right: 8px; display: flex; gap: 6px;
+  }
+  .vn-body { flex: 1; overflow-y: auto; padding: 10px 12px; display: flex; flex-direction: column; gap: 10px; }
+  .vn-cmd { display: grid; grid-template-columns: repeat(2, 1fr); gap: 6px; }
+
+  /* Tables & Forms */
+  table { width: 100%; border-collapse: collapse; font-size: 12px; }
+  th, td { border-bottom: 1px solid #e2e8f0; padding: 6px 4px; text-align: left; }
+  th { color: var(--muted); font-weight: 700; }
+  .field { display: flex; flex-direction: column; gap: 4px; }
+  .field label { font-size: 12px; font-weight: 700; color: var(--ink); }
+  .field input, .field textarea, .field select {
+    width: 100%; padding: 8px 10px; border: 1px solid var(--line);
+    border-radius: 8px; background: var(--white);
+  }
+  details { background: var(--white); border: 1px solid #e2e8f0; border-radius: 10px; padding: 8px 10px; }
+  summary { font-weight: 700; font-size: 13px; cursor: pointer; }
+  .grid-2 { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
+  .bar-bg { height: 8px; background: #e2e8f0; border-radius: 999px; overflow: hidden; }
+  .bar-fill { height: 100%; background: var(--blue); border-radius: 999px; }
+  .toast {
+    position: fixed; top: calc(58px + var(--safe-top)); left: 50%; transform: translateX(-50%);
+    background: #1e293b; color: #fff; padding: 8px 14px; border-radius: 999px;
+    font-size: 12px; font-weight: 700; z-index: 90; display: none; max-width: 90%; text-align: center;
+  }
+  .toast.show { display: block; }
+  pre.sheet-out {
+    white-space: pre-wrap; word-break: break-word; background: #f8fafc;
+    border: 1px solid var(--line); border-radius: 10px; padding: 10px;
+    font-size: 12px; line-height: 1.5; margin: 0;
+  }
+</style>
+</head>
+<body>
+<div id="app">
+  <!-- Fixed HUD -->
+  <header class="hud">
+    <div class="hud-stats">
+      <div class="hud-pill"><span class="k">裁量資金</span><span class="v" id="hudFree">0万</span></div>
+      <div class="hud-pill"><span class="k">使途制限</span><span class="v" id="hudRest">0万</span></div>
+      <div class="hud-pill"><span class="k">間接経費率</span><span class="v" id="hudInd">30%</span></div>
+      <div class="hud-pill" id="hudPiPill"><span class="k">PI疲弊度</span><span class="v" id="hudPi">20</span></div>
+      <div class="hud-pill"><span class="k">行動力⚡AP</span><span class="v" id="hudAp">6/6</span></div>
+    </div>
+    <button class="hud-gear" id="btnSettings" aria-label="設定">⚙</button>
+  </header>
+
+  <!-- Main Content -->
+  <main class="main">
+    <!-- Tab 1: 現場マニュアル -->
+    <section id="tabManual" class="tab-pane">
+      <div class="card">
+        <h3>現場マニュアル（30秒判断カード） <span class="badge" id="manualCount">0/5 完了</span></h3>
+        <div class="small muted">差し戻し・警告と直結する基礎論点。クイズ完了で ⚡AP+5・裁量資金+80万・知識レンズ解放・伏線予約。</div>
+      </div>
+      <div id="manualList" style="display:flex;flex-direction:column;gap:10px;"></div>
+    </section>
+
+    <!-- Tab 2: 産学マップ -->
+    <section id="tabMap" class="tab-pane map-pane active">
+      <div class="map-stage">
+        <div class="map-banner">
+          <span class="chip" id="chipTurn">T1 / 18</span>
+          <span class="chip" id="chipEnv">環境: 標準</span>
+          <span class="chip" id="chipAuditMode">監査: ローカル</span>
+          <span class="chip" id="chipFlags">赤旗: 0</span>
+        </div>
+        <svg id="mapSvg" viewBox="0 0 380 280" preserveAspectRatio="xMidYMid meet" aria-label="産学マップ"></svg>
+      </div>
+
+      <div class="map-bottom">
+        <div style="display:flex;justify-content:space-between;align-items:center;gap:6px;">
+          <strong style="font-size:13px;" id="curProjectTitle">案件: 読み込み中...</strong>
+          <span class="badge" id="curHubBadge">自大学</span>
+        </div>
+        <div class="gate-bar" id="gateBar"></div>
+        <div class="small muted" id="curHubDesc">拠点を選択して1アクションを実行してください。</div>
+        <div class="action-row" id="actionRow"></div>
+      </div>
+
+      <div class="dock">
+        <button id="dockCase">案件/交渉</button>
+        <button id="dockRel">関係性</button>
+        <button id="dockMoney">財源/執行</button>
+        <button id="dockLog">ログ</button>
+        <button id="dockBaki" class="purple">🧭 バキ</button>
+        <button id="dockNext" class="primary">次ターン ▶</button>
+      </div>
+    </section>
+
+    <!-- Tab 3: IR・振り返り -->
+    <section id="tabIr" class="tab-pane">
+      <div class="card">
+        <h3>4つの構造バランス <button id="btnExportSheet" class="primary" style="font-size:12px;padding:5px 10px;">5項目1枚シート出力</button></h3>
+        <div class="grid-2" id="balanceGrid"></div>
+      </div>
+      <div class="card">
+        <h3>カテゴリ別指標（推移・3T悪化・死角警告）</h3>
+        <div id="metricsList" style="display:flex;flex-direction:column;gap:8px;"></div>
+      </div>
+      <div class="card">
+        <h3>知識レンズ ＆ 思考の癖</h3>
+        <div id="lensList" style="display:flex;flex-wrap:wrap;gap:5px;margin-bottom:8px;"></div>
+        <div id="habitList" class="small"></div>
+      </div>
+      <div class="card">
+        <h3>3T後の仮説照合ログ（ズレ要因4分類＋板挟みタグ）</h3>
+        <div id="verifyLog" class="small muted">4枠反論を実施すると、3ターン後に現実推移と自動照合されます。</div>
+      </div>
+    </section>
+  </main>
+
+  <!-- Bottom 3-Tab Nav -->
+  <nav class="nav">
+    <button data-tab="tabManual">📘 現場マニュアル</button>
+    <button data-tab="tabMap" class="active">🗺 産学マップ</button>
+    <button data-tab="tabIr">📊 IR・振り返り</button>
+  </nav>
+</div>
+
+<!-- Generic Bottom Sheet Modal -->
+<div class="overlay" id="modalOverlay">
+  <div class="sheet">
+    <div class="sheet-head">
+      <h2 id="modalTitle">タイトル</h2>
+      <button id="modalClose">閉じる</button>
+    </div>
+    <div class="sheet-body" id="modalBody"></div>
+  </div>
+</div>
+
+<!-- Baki Fullscreen VN -->
+<div class="vn-overlay" id="vnOverlay">
+  <div class="vn-top">
+    <strong>🧭 バキ（任意訓練・審査官監査モード）</strong>
+    <button id="vnClose">マップへ戻る</button>
+  </div>
+  <div class="vn-media" id="vnMediaBox">
+    <div class="muted" id="vnMediaPlaceholder">キャラ画像/動画未登録（グレー背景）</div>
+    <div class="vn-media-controls">
+      <label style="background:#fff;border:1px solid #cbd5e1;border-radius:8px;padding:4px 8px;font-size:11px;font-weight:700;cursor:pointer;">
+        メディア追加<input type="file" id="vnFileInput" accept="image/*,video/*" multiple style="display:none;">
+      </label>
+      <button id="vnMediaClear" style="font-size:11px;padding:4px 8px;">全消去</button>
+    </div>
+  </div>
+  <div class="vn-body">
+    <div class="vn-cmd">
+      <button id="bakiStrat" class="primary">① 3段階戦略立案</button>
+      <button id="bakiAsk" class="amber">② 初学者向け逆質問</button>
+      <button id="bakiTip" class="green">③ ワンポイント助言</button>
+      <button id="bakiRebut" class="pink">④ 4枠反論（穴あき監査）</button>
+    </div>
+    <button id="bakiGeminiAudit" class="purple">🔍 意地悪な審査官監査を実行（Gemini / ローカル退避）</button>
+    <div id="vnContent" class="card small">コマンドを選択してください。通常進行に必須ではありませんが、未実施項目は終了時・3T照合時に明示されます。</div>
+  </div>
+</div>
+
+<div class="toast" id="toast"></div>
+
+<script>
+(() => {
+  'use strict';
+
+  /* ==================== Constants & Static Data ==================== */
+  const STORAGE_STATE = 'ura_sim_state';
+  const STORAGE_MEMOS = 'ura_sim_memos';
+  const STORAGE_SETTINGS = 'ura_sim_settings';
+
+  const GATES = ['探索', '公募適合', '契約/知財クリア', '執行/中間評価', '終了/次期接続'];
+  const ENV_POOL = [
+    { id: 'deadline', name: '公募締切厳格化', strictDelta: 14, desc: '申請リードタイム不足の差し戻しが急増。' },
+    { id: 'audit', name: '監査強化', strictDelta: 16, desc: '使途区分・間接経費・証憑チェックが厳格化。' },
+    { id: 'austerity', name: '予算緊縮', strictDelta: 10, desc: '運営費交付金が圧迫され裁量資金が細る。' },
+    { id: 'ip_shift', name: '知財方針変更', strictDelta: 12, desc: '独占・不実施補償・出願前公開への監視強化。' },
+    { id: 'security', name: '安保審査厳格化', strictDelta: 18, desc: '外為法該非判定・COI未確認の通過が完全遮断。' }
+  ];
+  const IMPLICIT_POOL = [
+    { id: 'year_end_jam', label: '年度末事務集中（後半ターンで執行遅延が急拡大）' },
+    { id: 'ip_deadline', label: '知財出願期限前倒し（論文先行の事故リスク増）' },
+    { id: 'effort_cap', label: '共同研究者エフォート上限（PI疲弊の跳ね上がり閾値低下）' },
+    { id: 'indirect_floor', label: '間接経費30%厳守圧力（例外処理時の監査重み急増）' }
+  ];
+
+  const HUBS = {
+    uni: { id: 'uni', name: '自大学・研究拠点', x: 190, y: 140, color: '#2563eb', role: '論文・基礎技術・PI/若手' },
+    heavy: { id: 'heavy', name: '重工・素材系企業', x: 75, y: 72, color: '#059669', role: '資金強・秘密保持/独占/ROI厳格' },
+    venture: { id: 'venture', name: 'ベンチャー・IT企業', x: 305, y: 72, color: '#d97706', role: '機動性高・資金/コンプラ脆い' },
+    funding: { id: 'funding', name: 'ファンディング機関', x: 75, y: 215, color: '#7c3aed', role: '国/JST/NEDO・公開義務とKPI' },
+    legal: { id: 'legal', name: '知財・法務・コンプラ', x: 305, y: 215, color: '#db2777', role: 'トレードオフ装置（厳格＝遅延/緩和＝事故）' }
+  };
+
+  const CONNECTIONS = [
+    { from: 'uni', to: 'heavy', label: '契約/NDA/MTA' },
+    { from: 'uni', to: 'venture', label: '技術・人材' },
+    { from: 'uni', to: 'funding', label: '公募資金' },
+    { from: 'uni', to: 'legal', label: '安保/COI・知財' },
+    { from: 'heavy', to: 'legal', label: '独占/秘匿審査' },
+    { from: 'funding', to: 'legal', label: '制度適合' }
+  ];
+
+  const MANUAL_CARDS = [
+    {
+      id: 'm_vessel',
+      title: '資金の器と流用禁止（4区分の壁）',
+      primarySource: '公募要領・大学会計規程・間接経費執行ルール',
+      summary: '運営費交付金・競争的資金・共同研究費・寄附金は、使途制限・人件費可否・繰越可否・間接経費率が異なる。別区分からの穴埋めは監査指摘と返還リスクを招く。',
+      detail: '競争的資金（JST/NEDO等）は課題直結経費のみ。共同研究費の赤字を競争的資金で埋める行為は不正経理となる。例外処理は必ず監査重み上昇と精算リスクを伴う。',
+      terms: '間接経費（管理・基盤維持費）、繰越承認、費目間流用上限',
+      q: '共同研究費が不足した際、余っている競争的資金から一時的に穴埋めするのは妥当か？',
+      opts: ['年度内に戻せば問題ない', '区分横断の穴埋めは不可。器分けか契約変更で対処する', 'PIの裁量で承認できる'],
+      ans: 1,
+      lens: '資金の器レンズ'
+    },
+    {
+      id: 'm_order',
+      title: '契約前共有と論文先行の地雷',
+      primarySource: '職務発明規程・NDA/MTA雛形・特許法第29条/30条（新規性喪失例外）',
+      summary: 'NDA未締結での技術開示や、特許出願前の学会・論文公開は、知財の交渉力と新規性を不可逆的に毀損する。',
+      detail: '企業と「まず中身を見せて」と言われても、秘密保持契約（NDA）や試料提供契約（MTA）の順序を飛ばすと確定で赤旗。論文発表と出願のスケジュール調整がURAの要。',
+      terms: 'NDA（秘密保持契約）、MTA（成果有体物移転契約）、新規性喪失',
+      q: '企業から「共同研究を検討するため未公開データを先に送ってほしい」と求められた。最優先は？',
+      opts: ['関係構築のためすぐ送る', 'NDA締結と知財・安保確認を先行し、開示範囲を限定する', '口頭で秘密と約束すればよい'],
+      ans: 1,
+      lens: '契約順序レンズ'
+    },
+    {
+      id: 'm_conflict',
+      title: '公開義務（国）と独占要求（企業）の衝突',
+      primarySource: '公募要領（成果公開・波及規定）・共同研究規程（不実施補償/独占条件）',
+      summary: '国の資金は「公開・社会波及」を求め、企業は「独占・秘匿・短期ROI」を求める。丸呑みすると必ず審査または契約で破綻する。',
+      detail: '解決は「フェーズ分割（基礎は公的資金で公開、応用は共同研究費で秘匿）」「用途限定独占」「器分け」の構造変更。',
+      terms: 'フェーズ分割、用途限定、不実施補償、背景知財/前景知財',
+      q: '国プロ（公開義務あり）と企業の完全独占・非公開要求が衝突した。最も適切な構造対応は？',
+      opts: ['企業の要望を丸呑みして申請する', '研究フェーズや資金の器を分け、公開範囲と独占用途を切り分ける', '黙って進め、後で調整する'],
+      ans: 1,
+      lens: '利害構造分解レンズ'
+    },
+    {
+      id: 'm_security',
+      title: '安全保障輸出管理とCOI（利益相反）',
+      primarySource: '外国為替及び外国貿易法（外為法）・大学該非判定手続・利益相反マネジメント規程',
+      summary: '技術提供・留学生受入・海外共同研究は該非判定とCOI確認が必須。未解消のままゲート突破は不可。',
+      detail: '知財・法務ハブを「緩和」してスピード優先にすると、後段で差し戻し・返還・行政指導リスクが非対称に跳ね上がる。',
+      terms: 'リスト規制・キャッチオール規制、みなし輸出、COI（利益相反）',
+      q: '安保/COI審査が未完了だが、公募締切が迫っている。どう扱うべきか？',
+      opts: ['採択後に確認すればよいので進める', '未解消のままのゲート突破は不可。要確認事項と手続日程を確定させる', '企業側が大丈夫と言えば省略可'],
+      ans: 1,
+      lens: '安保・COIレンズ'
+    },
+    {
+      id: 'm_capacity',
+      title: '年度末集中とPI疲弊の非線形崩壊',
+      primarySource: '大学執行スケジュール・エフォート管理基準・労務管理規程',
+      summary: '制度上は可能でも、年度末の事務集中やPI稼働超過が重なると、遅延と品質劣化が急激に悪化する。',
+      detail: '形式的な赤旗ゼロだけを狙って同一アクションを連打すると、現場の見えない摩擦（latent_friction）が蓄積し、突然の辞退や差し戻しにつながる。',
+      terms: 'エフォート率、検収期限、リードタイム、構造的摩擦',
+      q: 'PI疲弊が高く年度末も近い状況で、大型KPIを盛った新規案件を同時進行させると何が起きるか？',
+      opts: ['気合で乗り切れるので問題ない', '遅延と差し戻しが非線形に悪化し、案件に不可逆な傷が残る', '間接経費が増えるだけ'],
+      ans: 1,
+      lens: 'キャパ・非線形レンズ'
+    }
+  ];
+
+  /* ==================== Utilities ==================== */
+  const clamp = (v, lo, hi) => {
+    const n = Number(v);
+    if (!Number.isFinite(n)) return lo;
+    return Math.min(hi, Math.max(lo, n));
+  };
+  const sigmoid = (x) => 1 / (1 + Math.exp(-x));
+  const pick = (arr) => arr[Math.floor(Math.random() * arr.length)];
+  const fmtMan = (n) => `${Math.round(n)}万`;
+
+  function showToast(msg) {
+    const el = document.getElementById('toast');
+    el.textContent = msg;
+    el.classList.add('show');
+    clearTimeout(showToast._t);
+    showToast._t = setTimeout(() => el.classList.remove('show'), 2600);
+  }
+
+  function el(tag, attrs = {}, children = []) {
+    const node = document.createElement(tag);
+    for (const [k, v] of Object.entries(attrs)) {
+      if (k === 'class') node.className = v;
+      else if (k === 'style') node.setAttribute('style', v);
+      else if (k.startsWith('on') && typeof v === 'function') node.addEventListener(k.slice(2), v);
+      else node.setAttribute(k, String(v));
+    }
+    for (const c of (Array.isArray(children) ? children : [children])) {
+      if (c == null) continue;
+      node.appendChild(typeof c === 'string' ? document.createTextNode(c) : c);
+    }
+    return node;
+  }
+
+  /* ==================== IndexedDB for Baki Media ==================== */
+  const IDB_NAME = 'ura_baki_media_db';
+  const IDB_STORE = 'media';
+  let currentMediaUrls = [];
+
+  function openIdb() {
+    return new Promise((res, rej) => {
+      const req = indexedDB.open(IDB_NAME, 1);
+      req.onupgradeneeded = () => {
+        if (!req.result.objectStoreNames.contains(IDB_STORE)) {
+          req.result.createObjectStore(IDB_STORE, { keyPath: 'id', autoIncrement: true });
+        }
+      };
+      req.onsuccess = () => res(req.result);
+      req.onerror = () => rej(req.error);
+    });
+  }
+  async function saveMediaFiles(files) {
+    const db = await openIdb();
+    const tx = db.transaction(IDB_STORE, 'readwrite');
+    const store = tx.objectStore(IDB_STORE);
+    for (const f of files) {
+      store.add({ type: f.type, blob: f, name: f.name, created: Date.now() });
+    }
+    return new Promise((res, rej) => { tx.oncomplete = res; tx.onerror = () => rej(tx.error); });
+  }
+  async function loadAllMedia() {
+    const db = await openIdb();
+    const tx = db.transaction(IDB_STORE, 'readonly');
+    const req = tx.objectStore(IDB_STORE).getAll();
+    return new Promise((res, rej) => { req.onsuccess = () => res(req.result || []); req.onerror = () => rej(req.error); });
+  }
+  async function clearAllMedia() {
+    const db = await openIdb();
+    const tx = db.transaction(IDB_STORE, 'readwrite');
+    tx.objectStore(IDB_STORE).clear();
+    return new Promise((res, rej) => { tx.oncomplete = res; tx.onerror = () => rej(tx.error); });
+  }
+  function revokeMediaUrls() {
+    for (const u of currentMediaUrls) URL.revokeObjectURL(u);
+    currentMediaUrls = [];
+  }
+
+  /* ==================== State Initialization ==================== */
+  let settings = loadSettings();
+  let runtimeApiKey = settings.saveKey ? (settings.apiKey || '') : '';
+  let state = loadState() || createNewState();
+
+  function loadSettings() {
+    try {
+      const raw = localStorage.getItem(STORAGE_SETTINGS);
+      if (raw) return JSON.parse(raw);
+    } catch {}
+    return { saveKey: false, apiKey: '', auditMode: 'auto', model: 'gemini-2.5-flash' };
+  }
+  function saveSettings() {
+    const toSave = {
+      saveKey: !!settings.saveKey,
+      apiKey: settings.saveKey ? runtimeApiKey : '',
+      auditMode: settings.auditMode || 'auto',
+      model: settings.model || 'gemini-2.5-flash'
+    };
+    try { localStorage.setItem(STORAGE_SETTINGS, JSON.stringify(toSave)); } catch {}
+  }
+
+  function createNewState() {
+    const env = pick(ENV_POOL);
+    const shuffledImp = [...IMPLICIT_POOL].sort(() => Math.random() - 0.5);
+    const hiddenConstraints = shuffledImp.slice(0, 1 + Math.floor(Math.random() * 2)).map(x => x.id);
+
+    const projectTemplates = [
+      {
+        title: '次世代パワー半導体 産学官連携案件',
+        partner: '重工・素材系企業',
+        partnerHub: 'heavy',
+        demandA: '企業: 完全独占・非公開・1年以内ROI確定',
+        demandB: '国/大学: 成果公開義務・波及効果・基礎論文発表',
+        fundingStrict: 55 + Math.floor(Math.random() * 30),
+        fundingFlex: 25 + Math.floor(Math.random() * 35),
+        exclusiveLevel: 80
+      },
+      {
+        title: 'AI創薬プラットフォーム 実証・導出案件',
+        partner: 'ベンチャー・IT企業',
+        partnerHub: 'venture',
+        demandA: '企業: スピード重視・NDA前データ共有・低負担',
+        demandB: '大学/法務: 該非判定・COI確認・適正間接経費30%',
+        fundingStrict: 45 + Math.floor(Math.random() * 35),
+        fundingFlex: 35 + Math.floor(Math.random() * 35),
+        exclusiveLevel: 65
+      }
+    ];
+    const proj = pick(projectTemplates);
+
+    return {
+      turn: 1,
+      maxTurns: 18,
+      ap: 6,
+      maxAp: 6,
+      selectedHub: 'uni',
+      env,
+      hiddenConstraints,
+      legalPosture: 'standard', // strict | standard | relaxed
+      vessels: {
+        ops_grant: { name: '運営費交付金', balance: 650, indirectRate: 0, laborEligible: true, carryoverRule: '原則不可', auditWeight: 25, restricted: false },
+        comp_fund: { name: '競争的資金(JST/NEDO)', balance: 1200, indirectRate: 30, laborEligible: true, carryoverRule: '要事前承認', auditWeight: 65, restricted: true },
+        collab_fee: { name: '共同研究費', balance: 500, indirectRate: 30, laborEligible: true, carryoverRule: '契約期間内可', auditWeight: 45, restricted: true },
+        donation: { name: '奨学寄附金', balance: 300, indirectRate: 10, laborEligible: false, carryoverRule: '繰越可', auditWeight: 20, restricted: false }
+      },
+      cfPrev: { research: 180, contract: 90, admin: 70 },
+      cfCur: { research: 0, contract: 0, admin: 0 },
+      piFatigue: 22,
+      latentFriction: 8,
+      lastActionId: '',
+      repeatCount: 0,
+      hubs: {
+        uni: { trust: 65, capacity: 70, scar: 0 },
+        heavy: { trust: 45 + Math.floor(Math.random() * 15), capacity: 80, scar: 0 },
+        venture: { trust: 50 + Math.floor(Math.random() * 15), capacity: 55, scar: 0 },
+        funding: { trust: 55, capacity: 75, scar: 0 },
+        legal: { trust: 60, capacity: 65, scar: 0 }
+      },
+      project: {
+        ...proj,
+        gate: 0, // 0..4
+        holdTurns: 0,
+        vesselKey: 'comp_fund',
+        splitDone: false,
+        ndaDone: false,
+        securityDone: false,
+        coiDone: false,
+        ipFiled: false,
+        preShareViolation: false,
+        exceptionUsed: false,
+        scar: 0,
+        unresolvedFlags: ['公開義務と独占要求が未分割', '安保(外為法)・COI未確認', 'NDA/契約前共有リスク未対処'],
+        sheet: {
+          overview: `${proj.title}（相手方: ${proj.partner}）`,
+          eligibility: '',
+          ip_security: '',
+          budget: '',
+          exit_criteria: ''
+        },
+        lockedUnverified: []
+      },
+      lagQueue: [],
+      manualDone: [],
+      lenses: [],
+      askHistory: [],
+      rebuttals: [],
+      verifications: [],
+      habitCounts: {
+        前提誤認: 0,
+        利害軽視: 0,
+        契約順序ミス: 0,
+        遅延過小評価: 0,
+        実務キャパ板挟み: 0
+      },
+      auditRuns: 0,
+      lastAudit: null,
+      history: {
+        fiscal: [65],
+        research: [72],
+        compliance: [58],
+        alignment: [55],
+        piFatigue: [22]
+      },
+      logs: [
+        { t: 1, type: 'info', text: `新規案件「${proj.title}」開始。外部環境: ${env.name}。初期要求の矛盾を分解し、器と契約順序を整えてください。` }
+      ],
+      finished: false
+    };
+  }
+
+  function loadState() {
+    try {
+      const raw = localStorage.getItem(STORAGE_STATE);
+      return raw ? JSON.parse(raw) : null;
+    } catch { return null; }
+  }
+  function saveState() {
+    try { localStorage.setItem(STORAGE_STATE, JSON.stringify(state)); } catch {}
+  }
+
+  /* ==================== Hidden Nonlinear Engine (v3.3) ==================== */
+  function computeBalances() {
+    const free = state.vessels.ops_grant.balance + state.vessels.donation.balance;
+    const rest = state.vessels.comp_fund.balance + state.vessels.collab_fee.balance;
+    const fiscal = clamp(Math.round((free / 12) + (rest / 35) - (state.project.exceptionUsed ? 18 : 0)), 0, 100);
+    const research = clamp(Math.round(100 - state.piFatigue * 0.85 - state.hubs.uni.scar * 1.2 + state.hubs.uni.trust * 0.2), 0, 100);
+    const compliance = clamp(Math.round(
+      75
+      - state.project.unresolvedFlags.length * 11
+      - (state.project.preShareViolation ? 22 : 0)
+      - state.hubs.legal.scar * 1.4
+      + (state.project.securityDone ? 10 : 0)
+      + (state.project.coiDone ? 8 : 0)
+    ), 0, 100);
+    const alignment = clamp(Math.round(
+      50
+      + state.project.gate * 10
+      + (state.project.splitDone ? 16 : -12)
+      - state.latentFriction * 0.6
+      - state.project.scar * 1.3
+    ), 0, 100);
+    return { fiscal, research, compliance, alignment };
+  }
+
+  function addFlag(msg) {
+    if (!state.project.unresolvedFlags.includes(msg)) state.project.unresolvedFlags.push(msg);
+  }
+  function removeFlag(substr) {
+    state.project.unresolvedFlags = state.project.unresolvedFlags.filter(f => !f.includes(substr));
+  }
+  function pushLog(type, text) {
+    state.logs.unshift({ t: state.turn, type, text });
+    if (state.logs.length > 80) state.logs.pop();
+  }
+
+  function spendVessel(vesselKey, amount, purposeCategory) {
+    const v = state.vessels[vesselKey];
+    if (!v) return { ok: false, reason: '資金区分が不正です。' };
+    if (v.balance < amount) {
+      return {
+        ok: false,
+        reason: `${v.name}の残高不足（必要${amount}万 / 残高${Math.round(v.balance)}万）。他区分からの横断穴埋めはローカル数式により禁止されています。`
+      };
+    }
+    v.balance = clamp(v.balance - amount, 0, 99999);
+    state.cfCur[purposeCategory] = (state.cfCur[purposeCategory] || 0) + amount;
+    return { ok: true };
+  }
+
+  function applyNonlinearStep(actionId) {
+    // 1. Anti-metagaming: repeat penalty -> latent_friction
+    if (state.lastActionId === actionId) {
+      state.repeatCount += 1;
+      const fricAdd = 4 + Math.pow(state.repeatCount, 1.6) * 2.5;
+      state.latentFriction = clamp(state.latentFriction + fricAdd, 0, 100);
+    } else {
+      state.lastActionId = actionId;
+      state.repeatCount = 0;
+      state.latentFriction = clamp(state.latentFriction - 2, 0, 100);
+    }
+
+    // 2. Threshold & Sigmoid saturation for PI fatigue & year-end concentration
+    const hasEffortCap = state.hiddenConstraints.includes('effort_cap');
+    const fatigueThreshold = hasEffortCap ? 52 : 65;
+    const fatigueJump = sigmoid((state.piFatigue - fatigueThreshold) / 7) * 14;
+    const yearEndRatio = state.turn / state.maxTurns;
+    const hasYearEndJam = state.hiddenConstraints.includes('year_end_jam');
+    const yearEndPressure = sigmoid((yearEndRatio - (hasYearEndJam ? 0.58 : 0.72)) * 10) * (hasYearEndJam ? 28 : 16);
+
+    // 3. Interaction term: auditWeight x unresolved security/IP x exclusive demand
+    const v = state.vessels[state.project.vesselKey];
+    const secRisk = (state.project.securityDone ? 0.15 : 0.85) + (state.project.coiDone ? 0 : 0.35);
+    const exclRisk = state.project.splitDone ? 0.2 : (state.project.exclusiveLevel / 100);
+    const interaction = (v.auditWeight / 100) * secRisk * exclRisk * (state.legalPosture === 'relaxed' ? 1.65 : 1.0);
+
+    if (interaction > 0.42 && Math.random() < clamp(interaction, 0, 0.85)) {
+      state.lagQueue.push({
+        dueTurn: state.turn + 2,
+        severity: interaction > 0.65 ? 'high' : 'mid',
+        reason: '資金区分の監査重み・安保/COI未解消・独占要求が重畳し、後段で差し戻し懸念が顕在化'
+      });
+    }
+
+    // 4. Latent friction spike check
+    if (state.latentFriction >= 45) {
+      state.piFatigue = clamp(state.piFatigue + 5 + fatigueJump * 0.4, 0, 100);
+      pushLog('warn', '形式的な手続連打により現場の構造的摩擦が蓄積し、PI・事務の疲弊が跳ね上がりました。');
+    }
+
+    // 5. Clamp all core numerics
+    state.piFatigue = clamp(state.piFatigue + (yearEndPressure > 15 ? 2 : 0), 0, 100);
+    state.latentFriction = clamp(state.latentFriction, 0, 100);
+    for (const k of Object.keys(state.hubs)) {
+      state.hubs[k].trust = clamp(state.hubs[k].trust, 0, 100);
+      state.hubs[k].capacity = clamp(state.hubs[k].capacity, 0, 100);
+      state.hubs[k].scar = clamp(state.hubs[k].scar, 0, 40);
+    }
+    state.project.scar = clamp(state.project.scar, 0, 40);
+  }
+
+  function processLagQueue() {
+    const remaining = [];
+    const envBoost = state.env.strictDelta / 100;
+    const gateSlack = Math.max(0, (state.maxTurns - state.turn) - (4 - state.project.gate) * 2);
+    const slackPenalty = gateSlack < 2 ? 1.5 : 1.0;
+
+    for (const item of state.lagQueue) {
+      if (state.turn >= item.dueTurn) {
+        const dmg = Math.round((item.severity === 'high' ? 14 : 8) * (1 + envBoost) * slackPenalty);
+        state.project.holdTurns = clamp(state.project.holdTurns + (item.severity === 'high' ? 2 : 1), 0, 4);
+        state.project.scar = clamp(state.project.scar + Math.round(dmg * 0.4), 0, 40);
+        state.hubs.legal.scar = clamp(state.hubs.legal.scar + 3, 0, 40);
+        state.piFatigue = clamp(state.piFatigue + 6, 0, 100);
+        addFlag(`遅延事故: ${item.reason}`);
+        pushLog('danger', `【遅延事故発生】${item.reason}（拘束+${item.severity === 'high' ? 2 : 1}T / 不可逆痕跡蓄積）`);
+      } else {
+        remaining.push(item);
+      }
+    }
+    state.lagQueue = remaining;
+  }
+
+  function processRebuttalVerifications() {
+    for (const rb of state.rebuttals) {
+      if (!rb.verified && state.turn >= rb.turn + 3) {
+        rb.verified = true;
+        const curBal = computeBalances();
+        const deltaAlign = curBal.alignment - rb.snapAlign;
+        const deltaPi = state.piFatigue - rb.snapPi;
+        let cause = '前提誤認';
+        if (state.project.preShareViolation || !state.project.ndaDone) cause = '契約順序ミス';
+        else if (!state.project.splitDone) cause = '利害軽視';
+        else if (state.project.holdTurns > 0 || state.lagQueue.length > 0) cause = '遅延過小評価';
+        const capTag = (deltaPi >= 10 || state.latentFriction >= 35) ? '実務キャパ/板挟み' : '';
+        if (deltaAlign < 5) {
+          state.habitCounts[cause] = (state.habitCounts[cause] || 0) + 1;
+          if (capTag) state.habitCounts['実務キャパ板挟み'] += 1;
+        }
+        state.verifications.unshift({
+          turn: state.turn,
+          origTurn: rb.turn,
+          problem: rb.problem,
+          outcome: deltaAlign >= 5 ? '仮説どおり改善傾向' : `想定より難航（整合性変化: ${deltaAlign}）`,
+          cause: deltaAlign >= 5 ? '整合' : cause,
+          capTag,
+          missingAudit: state.auditRuns === 0
+        });
+        pushLog('info', `【3T仮説照合】T${rb.turn}の4枠反論を照合しました（判定: ${deltaAlign >= 5 ? '整合' : cause}）。`);
+      }
+    }
+  }
+
+  /* ==================== Hub Actions ==================== */
+  function getHubActions(hubId) {
+    const p = state.project;
+    if (hubId === 'uni') {
+      return [
+        {
+          id: 'uni_support', title: '研究支援・エフォート回復', desc: 'AP1 / 交付金60万 / PI疲弊を軽減',
+          run: () => {
+            const sp = spendVessel('ops_grant', 60, 'research');
+            if (!sp.ok) return sp.reason;
+            const maxRecover = Math.max(6, 18 - Math.round(state.hubs.uni.scar * 0.5));
+            state.piFatigue = clamp(state.piFatigue - maxRecover, 0, 100);
+            state.hubs.uni.trust = clamp(state.hubs.uni.trust + 6, 0, 100);
+            pushLog('ok', `自大学で研究支援を実施。PI疲弊 -${maxRecover}（痕跡による回復上限あり）。`);
+            return null;
+          }
+        },
+        {
+          id: 'uni_paper_push', title: '論文先行発表を強行', desc: 'AP1 / 実績増だが知財出願前なら事故予約',
+          run: () => {
+            state.hubs.uni.trust = clamp(state.hubs.uni.trust + 5, 0, 100);
+            if (!p.ipFiled) {
+              state.lagQueue.push({ dueTurn: state.turn + 2, severity: 'high', reason: '特許出願前の論文先行公開による新規性喪失リスク' });
+              addFlag('論文先行による新規性喪失リスク');
+              pushLog('warn', '出願前の論文発表を強行しました。2ターン後に知財トラブルの遅延事故が予約されました。');
+            } else {
+              pushLog('ok', '出願済のため安全に論文公開を進めました。');
+            }
+            return null;
+          }
+        },
+        {
+          id: 'uni_split', title: 'フェーズ分割・器分け設計', desc: 'AP1 / 公開義務と独占要求の衝突を構造解消',
+          run: () => {
+            p.splitDone = true;
+            removeFlag('未分割');
+            p.sheet.eligibility = p.sheet.eligibility || '基礎フェーズ（公的資金・公開）と応用フェーズ（共同研究費・用途限定）に器分け設計済';
+            state.piFatigue = clamp(state.piFatigue + 5, 0, 100);
+            pushLog('ok', 'フェーズ分割と資金の器分けを設計し、国と企業の要求衝突を構造的に解消しました。');
+            return null;
+          }
+        },
+        {
+          id: 'uni_gate', title: `次ゲートへ進行（現在:${GATES[p.gate]}）`, desc: 'AP1 / 必須要件未達時は差し戻し',
+          run: () => attemptAdvanceGate()
+        }
+      ];
+    }
+    if (hubId === 'heavy' || hubId === 'venture') {
+      const hName = HUBS[hubId].name;
+      return [
+        {
+          id: `${hubId}_nda`, title: 'NDA/MTA締結と開示範囲限定', desc: 'AP1 / 共同研究費40万 / 契約順序を正常化',
+          run: () => {
+            const sp = spendVessel('collab_fee', 40, 'contract');
+            if (!sp.ok) return sp.reason;
+            p.ndaDone = true;
+            removeFlag('NDA/契約前共有');
+            state.hubs[hubId].trust = clamp(state.hubs[hubId].trust + 7, 0, 100);
+            pushLog('ok', `${hName}とNDA/MTAを締結し、開示範囲を限定しました。`);
+            return null;
+          }
+        },
+        {
+          id: `${hubId}_preshare`, title: '契約前に技術データを先行共有', desc: 'AP1 / 即時好感だがv3.2厳格化で確定赤旗',
+          run: () => {
+            if (!p.ndaDone) {
+              p.preShareViolation = true;
+              p.exclusiveLevel = clamp(p.exclusiveLevel + 15, 0, 100);
+              state.hubs[hubId].scar = clamp(state.hubs[hubId].scar + 8, 0, 40);
+              addFlag('契約前共有違反（条件悪化・情報流出懸念）');
+              state.lagQueue.push({ dueTurn: state.turn + 2, severity: 'high', reason: '契約前共有による帰属紛争・条件悪化' });
+              pushLog('danger', '【確定赤旗】NDA未締結での先行共有を実行。契約条件が悪化し遅延事故が確定しました。');
+            } else {
+              pushLog('ok', 'NDA締結済のため適正に技術情報を共有しました。');
+            }
+            return null;
+          }
+        },
+        {
+          id: `${hubId}_collab`, title: '共同研究費の受入交渉', desc: 'AP1 / 共同研究費+260万（間接経費30%込）',
+          run: () => {
+            if (!p.ndaDone) return 'NDA未締結のため正式な共同研究契約・資金受入に進めません。';
+            state.vessels.collab_fee.balance += 260;
+            state.hubs[hubId].trust = clamp(state.hubs[hubId].trust + 6, 0, 100);
+            state.piFatigue = clamp(state.piFatigue + 7, 0, 100);
+            p.sheet.budget = p.sheet.budget || '共同研究費（間接経費30%）と競争的資金を区分管理';
+            pushLog('ok', `${hName}から共同研究費260万を受入合意。PI疲弊+7。`);
+            return null;
+          }
+        },
+        {
+          id: `${hubId}_exception`, title: '例外処理（別区分からの穴埋め申請）', desc: 'AP1 / 原則禁止。監査重み急増＋要確認固定',
+          run: () => {
+            p.exceptionUsed = true;
+            state.vessels.comp_fund.auditWeight = clamp(state.vessels.comp_fund.auditWeight + 25, 0, 100);
+            state.vessels.collab_fee.auditWeight = clamp(state.vessels.collab_fee.auditWeight + 20, 0, 100);
+            if (!p.lockedUnverified.includes('budget')) p.lockedUnverified.push('budget');
+            addFlag('例外処理による監査重み上昇・返還精算リスク');
+            pushLog('danger', '【警告】区分横断の例外処理を記録。穴埋め自体はブロックされ、監査重みと返還リスクが上昇し1枚シート資金欄が要確認固定になりました。');
+            return null;
+          }
+        }
+      ];
+    }
+    if (hubId === 'funding') {
+      return [
+        {
+          id: 'fund_check', title: '公募要領・制度適合確認', desc: 'AP1 / 交付金30万 / 厳格度とKPI負荷を精査',
+          run: () => {
+            const sp = spendVessel('ops_grant', 30, 'admin');
+            if (!sp.ok) return sp.reason;
+            state.hubs.funding.trust = clamp(state.hubs.funding.trust + 8, 0, 100);
+            p.sheet.eligibility = p.sheet.eligibility || `公募要領の公開義務・KPI要件（厳格度${p.fundingStrict}）を確認済`;
+            pushLog('ok', `ファンディング機関の制度適合を確認（厳格度:${p.fundingStrict} / 裁量度:${p.fundingFlex}）。`);
+            return null;
+          }
+        },
+        {
+          id: 'fund_apply', title: '競争的資金の公募申請', desc: 'AP1 / 競争的資金+350万（未分割時はブロック）',
+          run: () => {
+            if (!p.splitDone) {
+              return '【v3.2ブロック】公開/波及義務と企業の独占/秘匿要求が衝突しています。自大学で「フェーズ分割・器分け設計」を行うまで進行できません。';
+            }
+            if (state.turn >= state.maxTurns - 3 && state.hiddenConstraints.includes('year_end_jam')) {
+              p.holdTurns += 1;
+              pushLog('warn', '年度末事務集中により審査・執行手続が1ターン遅延しました。');
+            }
+            state.vessels.comp_fund.balance += 350;
+            state.piFatigue = clamp(state.piFatigue + 9, 0, 100);
+            pushLog('ok', '競争的資金350万を獲得（使途制限・間接経費30%適用）。PI疲弊+9。');
+            return null;
+          }
+        },
+        {
+          id: 'fund_report', title: '中間・執行報告対応', desc: 'AP1 / 競争的資金80万 / 監査リスク低減',
+          run: () => {
+            const sp = spendVessel('comp_fund', 80, 'admin');
+            if (!sp.ok) return sp.reason;
+            state.vessels.comp_fund.auditWeight = clamp(state.vessels.comp_fund.auditWeight - 10, 15, 100);
+            state.piFatigue = clamp(state.piFatigue + 5, 0, 100);
+            pushLog('ok', '執行報告を適正に提出し、競争的資金の監査重みを低減しました。');
+            return null;
+          }
+        },
+        {
+          id: 'fund_gate', title: `次ゲートへ進行（現在:${GATES[p.gate]}）`, desc: 'AP1 / 制度・契約要件を検証して進行',
+          run: () => attemptAdvanceGate()
+        }
+      ];
+    }
+    // legal hub
+    return [
+      {
+        id: 'legal_sec', title: '安保（外為法）・COI審査完了', desc: 'AP1 / 交付金50万 / ゲート突破の必須要件',
+        run: () => {
+          const sp = spendVessel('ops_grant', 50, 'admin');
+          if (!sp.ok) return sp.reason;
+          p.securityDone = true;
+          p.coiDone = true;
+          removeFlag('安保');
+          p.sheet.ip_security = p.sheet.ip_security || '外為法該非判定・COI確認完了（一次資料照合前提）';
+          if (state.legalPosture === 'strict') {
+            p.holdTurns = clamp(p.holdTurns + 1, 0, 4);
+            pushLog('ok', '安保・COI審査を厳格完了。事故リスクは大幅減ですが審査に1T拘束が発生しました。');
+          } else {
+            pushLog('ok', '安保（外為法）・COI審査を完了しました。');
+          }
+          return null;
+        }
+      },
+      {
+        id: 'legal_ip', title: '知財出願判断・職務発明整理', desc: 'AP1 / 交付金70万 / 論文先行事故を防止',
+        run: () => {
+          const sp = spendVessel('ops_grant', 70, 'contract');
+          if (!sp.ok) return sp.reason;
+          p.ipFiled = true;
+          removeFlag('新規性喪失');
+          state.hubs.legal.trust = clamp(state.hubs.legal.trust + 7, 0, 100);
+          pushLog('ok', '職務発明の帰属と特許出願手続を整理しました。');
+          return null;
+        }
+      },
+      {
+        id: 'legal_strict', title: 'ハブ方針: 厳格化へ切替', desc: 'AP1 / 事故減・案件遅延（トレードオフ）',
+        run: () => {
+          state.legalPosture = 'strict';
+          state.hubs.legal.trust = clamp(state.hubs.legal.trust + 5, 0, 100);
+          pushLog('info', '知財・法務ハブを【厳格化】に設定。事故確率が下がる一方、審査遅延が発生しやすくなります。');
+          return null;
+        }
+      },
+      {
+        id: 'legal_relax', title: 'ハブ方針: 緩和へ切替', desc: 'AP1 / 速度増だが後段差し戻し・返還コスト激増',
+        run: () => {
+          state.legalPosture = 'relaxed';
+          state.vessels.comp_fund.auditWeight = clamp(state.vessels.comp_fund.auditWeight + 12, 0, 100);
+          pushLog('warn', '知財・法務ハブを【緩和】に設定。進行は速まりますが、後段の差し戻し・返還コストが非対称に増大します。');
+          return null;
+        }
+      }
+    ];
+  }
+
+  function attemptAdvanceGate() {
+    const p = state.project;
+    if (p.holdTurns > 0) {
+      return `現在差し戻し/審査拘束中（残り${p.holdTurns}ターン）のためゲート進行できません。`;
+    }
+    if (p.gate >= 4) return 'すでに最終ゲート（終了/次期接続）に到達しています。';
+
+    // v3.2 strictness overrides
+    if (p.gate === 1 && !p.splitDone) {
+      p.holdTurns = 1;
+      addFlag('ゲート差し戻し: 公開義務と独占要求が未分割');
+      return '【差し戻し】公募適合ゲート: 公開義務と独占要求が未分割のため進行ブロック（1T拘束）。';
+    }
+    if (p.gate === 2 && (!p.securityDone || !p.coiDone || !p.ndaDone)) {
+      p.holdTurns = 2;
+      p.scar = clamp(p.scar + 6, 0, 40);
+      addFlag('ゲート差し戻し: 安保/COIまたはNDA未解消');
+      return '【差し戻し】契約/知財クリアゲート: 安保/COI・NDA未解消での突破は禁止されています（2T拘束）。';
+    }
+    if (p.gate === 3 && state.piFatigue > 78) {
+      p.holdTurns = 1;
+      addFlag('執行遅延: PI疲弊が閾値超過');
+      return '【差し戻し】執行/中間評価ゲート: PI疲弊が限界を超え、中間報告の品質基準を満たせません（1T拘束）。';
+    }
+
+    p.gate += 1;
+    pushLog('ok', `ゲート進行成功 → 【${GATES[p.gate]}】に到達しました。`);
+    if (p.gate === 4) {
+      state.finished = true;
+      pushLog('ok', '全5段階ゲートを完了！IR・振り返りタブから「5項目1枚シート」を出力し、未確定リスクを確認してください。');
+    }
+    return null;
+  }
+
+  function executeAction(act) {
+    if (state.finished) { showToast('案件は完了済です。1枚シートを出力するか設定からリセットしてください。'); return; }
+    if (state.ap < 1) { showToast('行動力⚡APが不足しています。「次ターン ▶」を押してください。'); return; }
+    const err = act.run();
+    if (err) {
+      showToast(err);
+      saveState();
+      renderAll();
+      return;
+    }
+    state.ap -= 1;
+    applyNonlinearStep(act.id);
+    saveState();
+    renderAll();
+  }
+
+  function nextTurn() {
+    if (state.finished) { showToast('案件は完了済です。'); return; }
+    state.turn += 1;
+    state.ap = state.maxAp;
+    if (state.project.holdTurns > 0) state.project.holdTurns -= 1;
+
+    // Rotate C/F
+    state.cfPrev = { ...state.cfCur };
+    state.cfCur = { research: 0, contract: 0, admin: 0 };
+
+    // Natural drift
+    state.piFatigue = clamp(state.piFatigue - 4, 0, 100);
+    processLagQueue();
+    processRebuttalVerifications();
+
+    const bal = computeBalances();
+    state.history.fiscal.push(bal.fiscal);
+    state.history.research.push(bal.research);
+    state.history.compliance.push(bal.compliance);
+    state.history.alignment.push(bal.alignment);
+    state.history.piFatigue.push(Math.round(state.piFatigue));
+
+    if (state.turn > state.maxTurns) {
+      state.finished = true;
+      pushLog('warn', '規定ターン終了。IR・振り返りタブで5項目1枚シートと未実施項目を確認してください。');
+    } else {
+      pushLog('info', `ターン ${state.turn} 開始（AP全回復）。`);
+    }
+    saveState();
+    renderAll();
+  }
+
+  /* ==================== Gemini Audit + Local Fallback ==================== */
+  function buildLocalAudit() {
+    const p = state.project;
+    const conflicts = [];
+    if (!p.splitDone) conflicts.push(`${p.demandA} と ${p.demandB} が同一の器で衝突しています。`);
+    if (p.preShareViolation) conflicts.push('NDA締結前の技術共有により、大学の知財帰属と企業秘密が矛盾状態にあります。');
+    if (p.exceptionUsed) conflicts.push('資金区分横断の例外処理により、公募要領の使途制限と実執行が矛盾しています。');
+    if (conflicts.length === 0) conflicts.push('表面上は整合していますが、年度末の事務キャパとPI稼働の両立が未検証です。');
+
+    const must_ask_questions = [
+      '【法務/知財へ】背景知財と前景知財の切り分け、不実施補償条項の要否は一次規程と整合しているか？',
+      '【経理へ】間接経費30%と人件費計上対象、繰越承認の締切日は公募要領の最新改訂と一致しているか？',
+      '【PIへ】他課題を含むエフォート合計が上限を超過せず、中間評価までの実証体制を維持できるか？'
+    ];
+    const restructure_options = [
+      'フェーズ分割案: 基礎検証を競争的資金（公開）、応用・試作を共同研究費（用途限定独占）に分離する。',
+      '器分け・期限調整案: 知財出願完了まで論文・外部共有を凍結し、安保/COI審査を先行ゲートに固定する。'
+    ];
+    const missing_sheet_fields = [];
+    for (const k of ['overview', 'eligibility', 'ip_security', 'budget', 'exit_criteria']) {
+      if (!p.sheet[k] || !p.sheet[k].trim() || p.lockedUnverified.includes(k)) missing_sheet_fields.push(k);
+    }
+    const unverified_claims = [
+      '[要確認: 一次資料で確認] 対象公募要領における成果公開猶予期間の具体日数',
+      '[要確認: 一次資料で確認] 外為法リスト規制・キャッチオール規制の該非判定結果',
+      '[要確認: 一次資料で確認] 自大学の間接経費配分・繰越手続の内部規程'
+    ];
+    return { source: 'ローカル監査（オフライン退避）', conflicts: conflicts.slice(0, 3), must_ask_questions, restructure_options, missing_sheet_fields, unverified_claims };
+  }
+
+  async function runGeminiAudit() {
+    state.auditRuns += 1;
+    const p = state.project;
+    const useGemini = runtimeApiKey && settings.auditMode !== 'local';
+    if (!useGemini) {
+      state.lastAudit = buildLocalAudit();
+      saveState();
+      return state.lastAudit;
+    }
+
+    const payload = {
+      stakeholder_a: p.demandA,
+      stakeholder_b: p.demandB,
+      funding_vessel: state.vessels[p.vesselKey].name,
+      gate_stage: GATES[p.gate],
+      unresolved_flags: p.unresolvedFlags,
+      sheet_draft: p.sheet
+    };
+
+    const sysPrompt = [
+      'あなたは国立大学法人URA案件を厳しく点検する「意地悪な審査官・論点整理係」です。',
+      '厳守ルール:',
+      '1. 合意文の代筆や綺麗な翻訳、点数付けは禁止。',
+      '2. 公募要領・法令・大学規程の固有名詞や条文番号を捏造しない。',
+      '3. 確定できない要件は必ず "[要確認: 一次資料で確認]" と明記する。',
+      '4. 以下のJSONスキーマのみを返すこと:',
+      '{"conflicts":["最大3点"],"must_ask_questions":["法務/経理/PIへの質問"],"restructure_options":["フェーズ分割案等"],"missing_sheet_fields":["overview|eligibility|ip_security|budget|exit_criteria"],"unverified_claims":["一次資料確認が必要な前提"]}'
+    ].join('\n');
+
+    try {
+      const url = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(settings.model || 'gemini-2.5-flash')}:generateContent?key=${encodeURIComponent(runtimeApiKey)}`;
+      const res = await fetch(url, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          contents: [{ role: 'user', parts: [{ text: `${sysPrompt}\n\n入力データ:\n${JSON.stringify(payload, null, 2)}` }] }],
+          generationConfig: { response_mime_type: 'application/json', temperature: 0.2 }
+        })
+      });
+      if (!res.ok) throw new Error(`HTTP ${res.status}`);
+      const data = await res.json();
+      const txt = data?.candidates?.[0]?.content?.parts?.[0]?.text || '';
+      const parsed = JSON.parse(txt);
+      state.lastAudit = {
+        source: `Gemini監査 (${settings.model})`,
+        conflicts: Array.isArray(parsed.conflicts) ? parsed.conflicts.slice(0, 3) : [],
+        must_ask_questions: Array.isArray(parsed.must_ask_questions) ? parsed.must_ask_questions : [],
+        restructure_options: Array.isArray(parsed.restructure_options) ? parsed.restructure_options : [],
+        missing_sheet_fields: Array.isArray(parsed.missing_sheet_fields) ? parsed.missing_sheet_fields : [],
+        unverified_claims: Array.isArray(parsed.unverified_claims) ? parsed.unverified_claims : []
+      };
+      saveState();
+      return state.lastAudit;
+    } catch (e) {
+      const fb = buildLocalAudit();
+      fb.source = `ローカル監査へ自動退避（Gemini通信エラー: ${e.message}）`;
+      state.lastAudit = fb;
+      saveState();
+      return fb;
+    }
+  }
+
+  /* ==================== 5-Item 1-Page Sheet Generator ==================== */
+  function buildOnePageSheet() {
+    const p = state.project;
+    const bal = computeBalances();
+    const fieldVal = (key, fallbackReason) => {
+      if (p.lockedUnverified.includes(key)) return `[要確認: 例外処理/監査リスクにより固定] ${p.sheet[key] || ''}`.trim();
+      if (!p.sheet[key] || !p.sheet[key].trim()) return `[要確認: ${fallbackReason}]`;
+      return p.sheet[key].trim();
+    };
+    const missingOps = [];
+    if (state.auditRuns === 0) missingOps.push('審査官監査（バキ画面）未実施');
+    if (state.rebuttals.length === 0) missingOps.push('4枠反論（穴あき監査）未実施');
+
+    const lines = [
+      `# 国立URA 採択/推進可否メモ ＆ 5項目1枚シート`,
+      `- 出力時点: Turn ${state.turn}/${state.maxTurns} | ゲート: ${GATES[p.gate]} | 外部環境: ${state.env.name}`,
+      `- 構造バランス: 財源持続性 ${bal.fiscal} / 研究体力 ${bal.research} / 契約・知財健全性 ${bal.compliance} / 制度整合性 ${bal.alignment}`,
+      `- 未実施の任意訓練: ${missingOps.length ? missingOps.join('、') : 'なし'}`,
+      ``,
+      `## 1. 案件概要`,
+      fieldVal('overview', '案件スコープ未記入'),
+      `- 初期要求の対立: ${p.demandA} ／ ${p.demandB}`,
+      ``,
+      `## 2. 制度適合`,
+      fieldVal('eligibility', '公募要領・公開義務・KPI負荷の一次資料照合が未完了'),
+      `- 分割・器分け状態: ${p.splitDone ? '実施済' : '[要確認: 公開義務と独占要求が未分割]'}`,
+      ``,
+      `## 3. 知財 / 安保 / COI`,
+      fieldVal('ip_security', '外為法該非判定・COI・職務発明帰属が未確認'),
+      `- NDA/MTA: ${p.ndaDone ? '締結済' : '[要確認: 未締結]'} | 安保・COI: ${(p.securityDone && p.coiDone) ? '確認済' : '[要確認: 未解消]'} | 契約前共有違反: ${p.preShareViolation ? 'あり（要法務対応）' : 'なし'}`,
+      ``,
+      `## 4. 資金 / 間接経費`,
+      fieldVal('budget', '4区分の使途制限・人件費可否・間接経費30%の精査が未完了'),
+      `- 残高: 運営費交付金 ${fmtMan(state.vessels.ops_grant.balance)} / 競争的資金 ${fmtMan(state.vessels.comp_fund.balance)} / 共同研究費 ${fmtMan(state.vessels.collab_fee.balance)} / 寄附金 ${fmtMan(state.vessels.donation.balance)}`,
+      ``,
+      `## 5. 撤退基準（プランB）`,
+      fieldVal('exit_criteria', '数値撤退基準・中止時の精算/返還条件が未設定'),
+      ``,
+      `## 未解消の赤旗・保留リスク`,
+      ...(p.unresolvedFlags.length ? p.unresolvedFlags.map(f => `- [要確認] ${f}`) : ['- 表面上の赤旗なし（ただし現場摩擦・一次資料の再確認必須）']),
+      ``,
+      `## 実務で照合すべき一次資料チェックリスト`,
+      `- [ ] 対象公募要領（使途制限・間接経費率・再委託上限・成果公開規定）`,
+      `- [ ] 自大学の職務発明規程・共同研究規程（不実施補償・独占条件）`,
+      `- [ ] 外国為替及び外国貿易法（外為法）該非判定手続・みなし輸出管理基準`,
+      `- [ ] 利益相反（COI）マネジメント規程・エフォート管理基準`,
+      `- [ ] 会計規程・繰越承認手続・年度末検収スケジュール`,
+      ``,
+      `※シミュレーターのローカル判定および参考監査であり、実際の規程・公募要領・法務判断を代替しない`
+    ];
+    return lines.join('\n');
+  }
+
+  /* ==================== Rendering ==================== */
+  function renderHud() {
+    const free = state.vessels.ops_grant.balance + state.vessels.donation.balance;
+    const rest = state.vessels.comp_fund.balance + state.vessels.collab_fee.balance;
+    document.getElementById('hudFree').textContent = fmtMan(free);
+    document.getElementById('hudRest').textContent = fmtMan(rest);
+    document.getElementById('hudInd').textContent = `${state.vessels[state.project.vesselKey].indirectRate}%`;
+    document.getElementById('hudPi').textContent = `${Math.round(state.piFatigue)}`;
+    document.getElementById('hudPiPill').classList.toggle('warn', state.piFatigue >= 65);
+    document.getElementById('hudAp').textContent = `${state.ap}/${state.maxAp}`;
+  }
+
+  function renderMap() {
+    document.getElementById('chipTurn').textContent = `T${state.turn} / ${state.maxTurns}`;
+    document.getElementById('chipEnv').textContent = `環境: ${state.env.name}`;
+    document.getElementById('chipAuditMode').textContent = `監査: ${(runtimeApiKey && settings.auditMode !== 'local') ? 'Gemini連動' : 'ローカル'}`;
+    document.getElementById('chipFlags').textContent = `赤旗: ${state.project.unresolvedFlags.length}`;
+
+    const svg = document.getElementById('mapSvg');
+    svg.innerHTML = '';
+    const ns = 'http://www.w3.org/2000/svg';
+    const addSvg = (tag, attrs, parent = svg) => {
+      const n = document.createElementNS(ns, tag);
+      for (const [k, v] of Object.entries(attrs)) n.setAttribute(k, String(v));
+      parent.appendChild(n);
+      return n;
+    };
+
+    // Connection lines
+    for (const c of CONNECTIONS) {
+      const a = HUBS[c.from], b = HUBS[c.to];
+      addSvg('line', { x1: a.x, y1: a.y, x2: b.x, y2: b.y, stroke: 'rgba(255,255,255,0.85)', 'stroke-width': 2.5, 'stroke-dasharray': '5 3' });
+      const mx = (a.x + b.x) / 2, my = (a.y + b.y) / 2;
+      addSvg('rect', { x: mx - 34, y: my - 8, width: 68, height: 16, rx: 8, fill: 'rgba(255,253,247,0.9)', stroke: '#cbd5e1', 'stroke-width': 0.8 });
+      const t = addSvg('text', { x: mx, y: my + 3, 'text-anchor': 'middle', 'font-size': 8.5, 'font-weight': 700, fill: '#334155' });
+      t.textContent = c.label;
+    }
+
+    // Hub nodes
+    for (const h of Object.values(HUBS)) {
+      const sel = state.selectedHub === h.id;
+      const g = addSvg('g', { class: 'hub-node' });
+      g.addEventListener('click', () => { state.selectedHub = h.id; renderMap(); });
+      if (sel) {
+        addSvg('circle', { cx: h.x, cy: h.y, r: 34, fill: 'none', stroke: '#ffffff', 'stroke-width': 4 }, g);
+      }
+      addSvg('circle', { cx: h.x, cy: h.y, r: 28, fill: h.color, stroke: '#fffdf7', 'stroke-width': 2.5 }, g);
+      const t1 = addSvg('text', { x: h.x, y: h.y - 2, 'text-anchor': 'middle', 'font-size': 9.5, 'font-weight': 700, fill: '#ffffff' }, g);
+      t1.textContent = h.name.slice(0, 6);
+      const t2 = addSvg('text', { x: h.x, y: h.y + 11, 'text-anchor': 'middle', 'font-size': 8.5, fill: '#e0f2fe' }, g);
+      t2.textContent = `信頼${Math.round(state.hubs[h.id].trust)}`;
+    }
+
+    // Bottom project & gate bar
+    const p = state.project;
+    document.getElementById('curProjectTitle').textContent = `案件: ${p.title}` + (p.holdTurns > 0 ? `（拘束残${p.holdTurns}T）` : '');
+    document.getElementById('curHubBadge').textContent = HUBS[state.selectedHub].name;
+    document.getElementById('curHubDesc').textContent = `${HUBS[state.selectedHub].role}` + (state.selectedHub === 'legal' ? `｜現在方針: ${state.legalPosture}` : '');
+
+    const gateBar = document.getElementById('gateBar');
+    gateBar.innerHTML = '';
+    GATES.forEach((gName, idx) => {
+      const cls = idx < p.gate ? 'gate-step done' : (idx === p.gate ? (p.holdTurns > 0 ? 'gate-step hold' : 'gate-step cur') : 'gate-step');
+      gateBar.appendChild(el('div', { class: cls }, gName));
+    });
+
+    const row = document.getElementById('actionRow');
+    row.innerHTML = '';
+    for (const act of getHubActions(state.selectedHub)) {
+      const btn = el('button', { class: 'action-btn', onclick: () => executeAction(act) }, [
+        el('span', { class: 't' }, act.title),
+        el('span', { class: 'd' }, act.desc)
+      ]);
+      row.appendChild(btn);
+    }
+  }
+
+  function renderManual() {
+    document.getElementById('manualCount').textContent = `${state.manualDone.length}/${MANUAL_CARDS.length} 完了`;
+    const list = document.getElementById('manualList');
+    list.innerHTML = '';
+    for (const m of MANUAL_CARDS) {
+      const done = state.manualDone.includes(m.id);
+      const card = el('div', { class: 'card' }, [
+        el('h3', {}, [
+          el('span', {}, m.title),
+          el('span', { class: done ? 'badge green' : 'badge amber' }, done ? '完了済' : '未完了')
+        ]),
+        el('div', { class: 'small', style: 'margin-bottom:6px;' }, m.summary),
+        el('div', { class: 'small', style: 'margin-bottom:6px;color:#0369a1;font-weight:700;' }, `一次資料種別: ${m.primarySource}`),
+        el('details', { style: 'margin-bottom:8px;' }, [
+          el('summary', {}, '詳細解説・重要語を開く'),
+          el('p', { class: 'small', style: 'margin:6px 0 4px;' }, m.detail),
+          el('div', { class: 'small muted' }, `重要語: ${m.terms}`)
+        ])
+      ]);
+      if (!done) {
+        const qBox = el('div', { class: 'small', style: 'background:#f0f9ff;padding:8px;border-radius:10px;' }, [
+          el('div', { style: 'font-weight:700;margin-bottom:6px;' }, `確認クイズ: ${m.q}`)
+        ]);
+        m.opts.forEach((opt, i) => {
+          qBox.appendChild(el('button', {
+            style: 'width:100%;text-align:left;margin-top:4px;font-size:12px;',
+            onclick: () => {
+              if (i === m.ans) {
+                state.manualDone.push(m.id);
+                if (!state.lenses.includes(m.lens)) state.lenses.push(m.lens);
+                state.ap = clamp(state.ap + 5, 0, 15);
+                state.vessels.ops_grant.balance += 80;
+                pushLog('ok', `マニュアル「${m.title}」完了！AP+5、裁量資金+80万、知識レンズ「${m.lens}」解放。`);
+                showToast(`正解！AP+5・裁量資金+80万・${m.lens}解放`);
+                saveState();
+                renderAll();
+              } else {
+                showToast('不正解。一次資料と原則をもう一度確認してください。');
+              }
+            }
+          }, opt));
+        });
+        card.appendChild(qBox);
+      }
+      list.appendChild(card);
+    }
+  }
+
+  function makeSparkline(arr, color) {
+    const w = 110, h = 26;
+    const pts = arr.map((v, i) => {
+      const x = arr.length === 1 ? w : (i / (arr.length - 1)) * w;
+      const y = h - (clamp(v, 0, 100) / 100) * (h - 4) - 2;
+      return `${x.toFixed(1)},${y.toFixed(1)}`;
+    }).join(' ');
+    const svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
+    svg.setAttribute('width', w); svg.setAttribute('height', h);
+    const pl = document.createElementNS('http://www.w3.org/2000/svg', 'polyline');
+    pl.setAttribute('fill', 'none'); pl.setAttribute('stroke', color); pl.setAttribute('stroke-width', '2');
+    pl.setAttribute('points', pts);
+    svg.appendChild(pl);
+    return svg;
+  }
+
+  function is3TurnWorse(arr, higherIsBad = false) {
+    if (arr.length < 4) return false;
+    const n = arr.length;
+    if (higherIsBad) return arr[n-1] > arr[n-2] && arr[n-2] > arr[n-3] && arr[n-3] > arr[n-4];
+    return arr[n-1] < arr[n-2] && arr[n-2] < arr[n-3] && arr[n-3] < arr[n-4];
+  }
+
+  function renderIr() {
+    const bal = computeBalances();
+    const bg = document.getElementById('balanceGrid');
+    bg.innerHTML = '';
+    [
+      ['財源持続性', bal.fiscal, '#2563eb'],
+      ['研究体力', bal.research, '#059669'],
+      ['契約・知財健全性', bal.compliance, '#db2777'],
+      ['制度整合性', bal.alignment, '#7c3aed']
+    ].forEach(([name, val, col]) => {
+      bg.appendChild(el('div', { style: 'background:#fff;border:1px solid #e2e8f0;border-radius:10px;padding:8px;' }, [
+        el('div', { style: 'display:flex;justify-content:space-between;font-size:12px;font-weight:700;margin-bottom:4px;' }, [
+          el('span', {}, name), el('span', {}, `${val}`)
+        ]),
+        el('div', { class: 'bar-bg' }, el('div', { class: 'bar-fill', style: `width:${val}%;background:${col};` }))
+      ]));
+    });
+
+    const ml = document.getElementById('metricsList');
+    ml.innerHTML = '';
+    const rows = [
+      { name: '財源持続性', arr: state.history.fiscal, col: '#2563eb', badUp: false, blind: !state.project.sheet.budget },
+      { name: '研究体力', arr: state.history.research, col: '#059669', badUp: false, blind: false },
+      { name: '契約・知財健全性', arr: state.history.compliance, col: '#db2777', badUp: false, blind: !state.project.securityDone },
+      { name: '制度整合性', arr: state.history.alignment, col: '#7c3aed', badUp: false, blind: !state.project.splitDone },
+      { name: 'PI疲弊度', arr: state.history.piFatigue, col: '#dc2626', badUp: true, blind: false }
+    ];
+    for (const r of rows) {
+      const worse = is3TurnWorse(r.arr, r.badUp);
+      const item = el('div', { style: 'display:flex;align-items:center;justify-content:space-between;gap:8px;padding:6px 8px;background:#fff;border:1px solid #e2e8f0;border-radius:10px;' }, [
+        el('div', {}, [
+          el('div', { style: 'font-size:12px;font-weight:700;' }, `${r.name}: ${r.arr[r.arr.length - 1]}`),
+          el('div', { style: 'display:flex;gap:4px;margin-top:2px;' }, [
+            worse ? el('span', { class: 'badge red' }, '3T連続悪化') : null,
+            r.blind ? el('span', { class: 'badge amber' }, '未確認死角') : null
+          ])
+        ]),
+        makeSparkline(r.arr, r.col)
+      ]);
+      ml.appendChild(item);
+    }
+
+    const ll = document.getElementById('lensList');
+    ll.innerHTML = '';
+    if (state.lenses.length === 0) ll.appendChild(el('span', { class: 'muted' }, 'マニュアル完了で知識レンズが解放されます。'));
+    else state.lenses.forEach(l => ll.appendChild(el('span', { class: 'badge purple' }, l)));
+
+    const hl = document.getElementById('habitList');
+    hl.textContent = '思考の癖カウント: ' + Object.entries(state.habitCounts).map(([k, v]) => `${k}:${v}`).join(' / ');
+
+    const vl = document.getElementById('verifyLog');
+    vl.innerHTML = '';
+    if (state.verifications.length === 0) {
+      vl.textContent = '4枠反論を実施すると、3ターン後に現実推移と自動照合されます。';
+    } else {
+      for (const v of state.verifications) {
+        vl.appendChild(el('div', { style: 'padding:6px 8px;background:#fff;border:1px solid #e2e8f0;border-radius:8px;margin-bottom:6px;' }, [
+          el('div', { style: 'font-weight:700;' }, `T${v.turn}照合（T${v.origTurn}の反論）: ${v.outcome}`),
+          el('div', {}, `対象問題: ${v.problem}`),
+          el('div', { style: 'display:flex;gap:4px;margin-top:4px;flex-wrap:wrap;' }, [
+            el('span', { class: 'badge amber' }, `ズレ要因: ${v.cause}`),
+            v.capTag ? el('span', { class: 'badge red' }, v.capTag) : null,
+            v.missingAudit ? el('span', { class: 'badge pink' }, '審査官監査未実施') : null
+          ])
+        ]));
+      }
+    }
+  }
+
+  function renderAll() {
+    renderHud();
+    renderMap();
+    renderManual();
+    renderIr();
+  }
+
+  /* ==================== Modals ==================== */
+  function openModal(title, contentNodes) {
+    document.getElementById('modalTitle').textContent = title;
+    const body = document.getElementById('modalBody');
+    body.innerHTML = '';
+    (Array.isArray(contentNodes) ? contentNodes : [contentNodes]).forEach(n => body.appendChild(n));
+    document.getElementById('modalOverlay').classList.add('open');
+  }
+  function closeModal() { document.getElementById('modalOverlay').classList.remove('open'); }
+
+  function openCaseModal() {
+    const p = state.project;
+    const wrap = el('div', { style: 'display:flex;flex-direction:column;gap:10px;' }, [
+      el('div', { class: 'card small' }, [
+        el('h3', {}, p.title),
+        el('div', {}, `要求A: ${p.demandA}`),
+        el('div', {}, `要求B: ${p.demandB}`),
+        el('div', { style: 'margin-top:6px;' }, `制度厳格度: ${p.fundingStrict} / 裁量度: ${p.fundingFlex}`),
+        el('div', { style: 'margin-top:4px;color:#b91c1c;font-weight:700;' }, `未解消赤旗(${p.unresolvedFlags.length}): ${p.unresolvedFlags.join(' ／ ') || 'なし'}`)
+      ]),
+      el('div', { class: 'card' }, [
+        el('h3', {}, '5項目1枚シート下書き（監査・出力に使用）'),
+        ...(['overview', 'eligibility', 'ip_security', 'budget', 'exit_criteria']).map((k, idx) => {
+          const labels = ['1.案件概要', '2.制度適合', '3.知財/安保/COI', '4.資金/間接経費', '5.撤退基準（数値）'];
+          const inp = el('textarea', { rows: 2, placeholder: `${labels[idx]}を記入（空欄は要確認として残ります）` });
+          inp.value = p.sheet[k] || '';
+          inp.addEventListener('input', () => { p.sheet[k] = inp.value; saveState(); });
+          return el('div', { class: 'field', style: 'margin-bottom:8px;' }, [el('label', {}, labels[idx]), inp]);
+        })
+      ])
+    ]);
+    openModal('案件・交渉・1枚シート下書き', wrap);
+  }
+
+  function openRelModal() {
+    const tbl = el('table', {}, [
+      el('thead', {}, el('tr', {}, [el('th', {}, '拠点'), el('th', {}, '信頼'), el('th', {}, '余力'), el('th', {}, '痕跡(scar)')])),
+      el('tbody', {}, Object.values(HUBS).map(h => {
+        const st = state.hubs[h.id];
+        return el('tr', {}, [
+          el('td', {}, h.name),
+          el('td', {}, `${Math.round(st.trust)}`),
+          el('td', {}, `${Math.round(st.capacity)}`),
+          el('td', {}, st.scar > 0 ? `${Math.round(st.scar)}（不可逆）` : '0')
+        ]);
+      }))
+    ]);
+    openModal('5拠点 関係性・痕跡', el('div', { class: 'card' }, tbl));
+  }
+
+  function openMoneyModal() {
+    const vList = Object.values(state.vessels);
+    const total = vList.reduce((s, v) => s + v.balance, 0);
+    const restricted = vList.filter(v => v.restricted).reduce((s, v) => s + v.balance, 0);
+    const fixedRatio = total > 0 ? Math.round((restricted / total) * 100) : 0;
+
+    const t1 = el('table', {}, [
+      el('thead', {}, el('tr', {}, [el('th', {}, '資金の器'), el('th', {}, '残高'), el('th', {}, '間接率'), el('th', {}, '人件費'), el('th', {}, '繰越')])),
+      el('tbody', {}, vList.map(v => el('tr', {}, [
+        el('td', {}, v.name),
+        el('td', {}, fmtMan(v.balance)),
+        el('td', {}, `${v.indirectRate}%`),
+        el('td', {}, v.laborEligible ? '可' : '不可'),
+        el('td', {}, v.carryoverRule)
+      ])))
+    ]);
+
+    const t2 = el('table', {}, [
+      el('thead', {}, el('tr', {}, [el('th', {}, '執行C/F区分'), el('th', {}, '今期'), el('th', {}, '前期')])),
+      el('tbody', {}, [
+        el('tr', {}, [el('td', {}, '研究執行'), el('td', {}, fmtMan(state.cfCur.research)), el('td', {}, fmtMan(state.cfPrev.research))]),
+        el('tr', {}, [el('td', {}, '契約・知財'), el('td', {}, fmtMan(state.cfCur.contract)), el('td', {}, fmtMan(state.cfPrev.contract))]),
+        el('tr', {}, [el('td', {}, '管理・審査'), el('td', {}, fmtMan(state.cfCur.admin)), el('td', {}, fmtMan(state.cfPrev.admin))])
+      ])
+    ]);
+
+    openModal('財源・執行ビュー（3段構成）', [
+      el('div', { class: 'card' }, [el('h3', {}, '① 使途別内訳（横断穴埋め禁止）'), t1]),
+      el('div', { class: 'card' }, [el('h3', {}, '② 執行C/F（今期 / 前期比較）'), t2]),
+      el('div', { class: 'card small' }, [
+        el('h3', {}, '③ 管理指標'),
+        el('div', {}, `使途制限資金比率: ${fixedRatio}% ｜ 裁量資金合計: ${fmtMan(total - restricted)}`),
+        el('div', {}, `自立化距離（裁量資金1,500万目標まで）: あと ${fmtMan(Math.max(0, 1500 - (total - restricted)))}`)
+      ])
+    ]);
+  }
+
+  function openLogModal() {
+    const box = el('div', { style: 'display:flex;flex-direction:column;gap:6px;' },
+      state.logs.map(l => el('div', { class: 'card small', style: 'padding:8px 10px;' }, [
+        el('span', { class: `badge ${l.type === 'danger' ? 'red' : l.type === 'warn' ? 'amber' : l.type === 'ok' ? 'green' : ''}`, style: 'margin-right:6px;' }, `T${l.t}`),
+        el('span', {}, l.text)
+      ]))
+    );
+    openModal('意思決定・遅延因果ログ', box);
+  }
+
+  function openExportModal() {
+    const text = buildOnePageSheet();
+    // Save memo history
+    try {
+      const memos = JSON.parse(localStorage.getItem(STORAGE_MEMOS) || '[]');
+      memos.unshift({ date: new Date().toISOString(), text });
+      localStorage.setItem(STORAGE_MEMOS, JSON.stringify(memos.slice(0, 10)));
+    } catch {}
+
+    const btnCopy = el('button', {
+      class: 'primary',
+      onclick: async () => {
+        try { await navigator.clipboard.writeText(text); showToast('1枚シートをクリップボードにコピーしました'); }
+        catch { showToast('コピーに失敗しました。手動で選択してください。'); }
+      }
+    }, 'Markdownをコピー');
+
+    const btnDl = el('button', {
+      class: 'green',
+      onclick: () => {
+        const blob = new Blob([text], { type: 'text/markdown;charset=utf-8' });
+        const url = URL.createObjectURL(blob);
+        const a = document.createElement('a');
+        a.href = url; a.download = `ura_sheet_T${state.turn}.md`; a.click();
+        setTimeout(() => URL.revokeObjectURL(url), 1000);
+      }
+    }, '.mdファイルでDL');
+
+    openModal('採択/推進可否メモ ＆ 5項目1枚シート', [
+      el('div', { style: 'display:flex;gap:8px;' }, [btnCopy, btnDl]),
+      el('pre', { class: 'sheet-out' }, text)
+    ]);
+  }
+
+  function openSettingsModal() {
+    const keyInp = el('input', { type: 'password', placeholder: 'AIza...（未設定時はローカル監査）' });
+    keyInp.value = runtimeApiKey;
+    const saveChk = el('input', { type: 'checkbox' });
+    saveChk.checked = !!settings.saveKey;
+    const modeSel = el('select', {}, [
+      el('option', { value: 'auto' }, '自動（キーありならGemini / なければローカル）'),
+      el('option', { value: 'local' }, '常にローカル監査（オフライン）')
+    ]);
+    modeSel.value = settings.auditMode || 'auto';
+
+    const btnSave = el('button', {
+      class: 'primary',
+      onclick: () => {
+        runtimeApiKey = keyInp.value.trim();
+        settings.saveKey = saveChk.checked;
+        settings.auditMode = modeSel.value;
+        saveSettings();
+        renderAll();
+        closeModal();
+        showToast('設定を保存しました');
+      }
+    }, '設定を保存');
+
+    const btnReset = el('button', {
+      class: 'danger',
+      onclick: () => {
+        if (!confirm('新しい外部環境・暗黙制約・案件でシミュレーターをリセットしますか？')) return;
+        state = createNewState();
+        saveState();
+        renderAll();
+        closeModal();
+        showToast('新規周回を開始しました');
+      }
+    }, '新規周回（リセット）');
+
+    openModal('設定 ⚙（Gemini監査・リセット）', [
+      el('div', { class: 'card small' }, [
+        el('div', { style: 'color:#b45309;font-weight:700;margin-bottom:6px;' }, '⚠ セキュリティ注意: ブラウザのlocalStorageにAPIキーを保存する場合は共有端末を避けてください。チェックを外すとメモリ保持のみになります。'),
+        el('div', { class: 'field', style: 'margin-bottom:8px;' }, [el('label', {}, 'Gemini APIキー（任意）'), keyInp]),
+        el('label', { style: 'display:flex;align-items:center;gap:6px;margin-bottom:8px;font-size:12px;' }, [saveChk, 'localStorageへ保存する（OFFならこのタブのみ保持）']),
+        el('div', { class: 'field', style: 'margin-bottom:10px;' }, [el('label', {}, '監査モード'), modeSel]),
+        el('div', { style: 'display:flex;gap:8px;' }, [btnSave, btnReset])
+      ])
+    ]);
+  }
+
+  /* ==================== Baki Fullscreen VN ==================== */
+  async function renderBakiMedia() {
+    const box = document.getElementById('vnMediaBox');
+    revokeMediaUrls();
+    // Remove previous img/video only
+    box.querySelectorAll('img, video').forEach(n => n.remove());
+    const ph = document.getElementById('vnMediaPlaceholder');
+    const items = await loadAllMedia();
+    if (!items.length) {
+      ph.style.display = 'block';
+      return;
+    }
+    ph.style.display = 'none';
+    const picked = pick(items);
+    const url = URL.createObjectURL(picked.blob);
+    currentMediaUrls.push(url);
+    if (picked.type.startsWith('video/')) {
+      const v = el('video', { src: url, autoplay: '', loop: '', muted: '', playsinline: '' });
+      v.muted = true;
+      box.insertBefore(v, box.firstChild);
+    } else {
+      const img = el('img', { src: url, alt: 'バキキャラ' });
+      box.insertBefore(img, box.firstChild);
+    }
+  }
+
+  function openBaki() {
+    document.getElementById('vnOverlay').classList.add('open');
+    renderBakiMedia();
+  }
+  function closeBaki() {
+    document.getElementById('vnOverlay').classList.remove('open');
+    const box = document.getElementById('vnMediaBox');
+    box.querySelectorAll('img, video').forEach(n => n.remove());
+    revokeMediaUrls();
+  }
+
+  function setVnContent(nodeOrText) {
+    const c = document.getElementById('vnContent');
+    c.innerHTML = '';
+    if (typeof nodeOrText === 'string') c.textContent = nodeOrText;
+    else c.appendChild(nodeOrText);
+  }
+
+  document.getElementById('bakiStrat').addEventListener('click', () => {
+    const p = state.project;
+    setVnContent(el('div', {}, [
+      el('strong', {}, '① 3段階戦略立案（現状ベース）'),
+      el('ol', { style: 'padding-left:18px;margin:6px 0;' }, [
+        el('li', {}, `構造整理: ${p.splitDone ? '分割済。各器の使途制限を維持せよ。' : '最優先で自大学にて「フェーズ分割・器分け」を行い、公開と独占の衝突を切れ。'}`),
+        el('li', {}, `ゲート要件: ${p.ndaDone && p.securityDone ? 'NDA・安保/COIクリア済。執行とPI疲弊管理へ。' : '法務ハブで安保/COI審査、相手企業でNDAを先に通せ。'}`),
+        el('li', {}, `撤退線: 1枚シートの「5.撤退基準」に数値条件を入れ、年度末の詰みを防げ。`)
+      ])
+    ]));
+  });
+
+  document.getElementById('bakiAsk').addEventListener('click', () => {
+    const presets = [
+      '審査員視点: この案件の公開義務と企業独占はどう両立しているのか？',
+      '経理視点: 共同研究費と競争的資金の境界・間接経費30%の根拠は？',
+      '法務/知財視点: NDA前共有や論文先行のリスクをどう遮断したか？'
+    ];
+    const inp = el('input', { type: 'text', placeholder: '自由入力で逆質問メモを記録...' });
+    const list = el('div', { style: 'margin-top:8px;' });
+    const drawHist = () => {
+      list.innerHTML = '';
+      state.askHistory.slice(0, 5).forEach(h => list.appendChild(el('div', { style: 'padding:4px 0;border-bottom:1px solid #e2e8f0;' }, `• ${h}`)));
+    };
+    drawHist();
+    const wrap = el('div', {}, [
+      el('strong', {}, '② 初学者向け逆質問（差し戻し視点優先・直近5件）'),
+      el('div', { style: 'display:flex;flex-direction:column;gap:4px;margin:6px 0;' }, presets.map(q => el('div', { style: 'background:#fef3c7;padding:6px;border-radius:6px;' }, q))),
+      el('div', { style: 'display:flex;gap:6px;margin-top:6px;' }, [
+        inp,
+        el('button', {
+          class: 'amber',
+          onclick: () => {
+            if (!inp.value.trim()) return;
+            state.askHistory.unshift(inp.value.trim());
+            state.askHistory = state.askHistory.slice(0, 5);
+            inp.value = '';
+            saveState();
+            drawHist();
+          }
+        }, '記録')
+      ]),
+      list
+    ]);
+    setVnContent(wrap);
+  });
+
+  document.getElementById('bakiTip').addEventListener('click', () => {
+    const tips = [
+      '赤旗ゼロだけを狙って同じ安全行動を連打すると、裏側で現場摩擦（latent_friction）が蓄積する。',
+      '知財・法務ハブの「緩和」は目先が速くなるが、後段の差し戻し・返還コストが非対称に跳ね上がる。',
+      '1枚シートを綺麗に埋めるより、未確認の前提を [要確認] のまま可視化する方が実務の事故を防げる。'
+    ];
+    setVnContent(`③ ワンポイント助言: ${pick(tips)}`);
+  });
+
+  document.getElementById('bakiRebut').addEventListener('click', () => {
+    const f1 = el('input', { type: 'text', placeholder: '① 現在の構造的な問題' });
+    const f2 = el('input', { type: 'text', placeholder: '② 原因分解（制度・契約・キャパ）' });
+    const f3 = el('input', { type: 'text', placeholder: '③ 捨てた代替案と捨てた理由（必須）' });
+    const f4 = el('input', { type: 'text', placeholder: '④ プランB（数値の撤退基準）' });
+    const tags = ['公募要件', '知財・新規性', '安保・COI', '執行・人件費', '撤退基準'];
+    const checks = tags.map(t => {
+      const cb = el('input', { type: 'checkbox', value: t });
+      return { t, cb, wrap: el('label', { style: 'display:inline-flex;align-items:center;gap:4px;margin-right:8px;font-size:12px;' }, [cb, t]) };
+    });
+
+    const btn = el('button', {
+      class: 'pink',
+      onclick: () => {
+        if (!f1.value.trim() || !f3.value.trim()) {
+          showToast('①問題 と ③捨てた代替案（理由必須）は入力してください。');
+          return;
+        }
+        const checked = checks.filter(x => x.cb.checked).map(x => x.t);
+        const unchecked = checks.filter(x => !x.cb.checked).map(x => x.t);
+        const bal = computeBalances();
+        state.rebuttals.unshift({
+          turn: state.turn,
+          problem: f1.value.trim(),
+          cause: f2.value.trim(),
+          dropped: f3.value.trim(),
+          planB: f4.value.trim(),
+          checked,
+          snapAlign: bal.alignment,
+          snapPi: state.piFatigue,
+          verified: false
+        });
+        if (f4.value.trim()) state.project.sheet.exit_criteria = f4.value.trim();
+        if (unchecked.length) addFlag(`4枠反論の未確認タグ: ${unchecked.join('・')}`);
+        pushLog('info', `4枠反論を記録（3ターン後に現実推移と照合）。未確認タグは1枚シートの赤旗に残留します。`);
+        saveState();
+        renderAll();
+        showToast('4枠反論を記録しました（3T後に自動照合）');
+      }
+    }, '穴あき監査として記録（採点なし・3T後照合）');
+
+    setVnContent(el('div', { style: 'display:flex;flex-direction:column;gap:8px;' }, [
+      el('strong', {}, '④ 4枠反論（穴あき監査）'),
+      el('div', { class: 'muted' }, '合否採点は行いません。未記入・未確認のまま進めた領域は1枚シートの赤旗として残ります。'),
+      f1, f2, f3, f4,
+      el('div', {}, [el('div', { style: 'font-weight:700;margin-bottom:4px;' }, '自己申告確認済タグ:'), ...checks.map(x => x.wrap)]),
+      btn
+    ]));
+  });
+
+  document.getElementById('bakiGeminiAudit').addEventListener('click', async () => {
+    setVnContent('審査官監査を実行中...');
+    const res = await runGeminiAudit();
+    const box = el('div', { style: 'display:flex;flex-direction:column;gap:8px;' }, [
+      el('div', { class: 'badge purple' }, res.source),
+      el('div', {}, [el('strong', {}, '両立していない条件（最大3点）'), el('ul', { style: 'margin:4px 0;padding-left:18px;' }, res.conflicts.map(x => el('li', {}, x)))]),
+      el('div', {}, [el('strong', {}, '確認必須の質問リスト'), el('ul', { style: 'margin:4px 0;padding-left:18px;' }, res.must_ask_questions.map(x => el('li', {}, x)))]),
+      el('div', {}, [el('strong', {}, '成立させるための構造変更案'), el('ul', { style: 'margin:4px 0;padding-left:18px;' }, res.restructure_options.map(x => el('li', {}, x)))]),
+      el('div', {}, [el('strong', {}, '1枚シートの空欄・要確認欄'), el('div', { class: 'muted' }, res.missing_sheet_fields.join(', ') || 'なし')]),
+      el('div', {}, [el('strong', {}, '根拠不明 / 一次資料で確認が必要な前提'), el('ul', { style: 'margin:4px 0;padding-left:18px;' }, res.unverified_claims.map(x => el('li', {}, x)))])
+    ]);
+    setVnContent(box);
+    renderAll();
+  });
+
+  /* ==================== Event Wiring ==================== */
+  document.querySelectorAll('.nav button').forEach(btn => {
+    btn.addEventListener('click', () => {
+      document.querySelectorAll('.nav button').forEach(b => b.classList.remove('active'));
+      document.querySelectorAll('.tab-pane').forEach(p => p.classList.remove('active'));
+      btn.classList.add('active');
+      document.getElementById(btn.dataset.tab).classList.add('active');
+    });
+  });
+
+  document.getElementById('btnSettings').addEventListener('click', openSettingsModal);
+  document.getElementById('modalClose').addEventListener('click', closeModal);
+  document.getElementById('modalOverlay').addEventListener('click', (e) => { if (e.target.id === 'modalOverlay') closeModal(); });
+
+  document.getElementById('dockCase').addEventListener('click', openCaseModal);
+  document.getElementById('dockRel').addEventListener('click', openRelModal);
+  document.getElementById('dockMoney').addEventListener('click', openMoneyModal);
+  document.getElementById('dockLog').addEventListener('click', openLogModal);
+  document.getElementById('dockBaki').addEventListener('click', openBaki);
+  document.getElementById('dockNext').addEventListener('click', nextTurn);
+  document.getElementById('btnExportSheet').addEventListener('click', openExportModal);
+
+  document.getElementById('vnClose').addEventListener('click', closeBaki);
+  document.getElementById('vnFileInput').addEventListener('change', async (e) => {
+    const files = Array.from(e.target.files || []);
+    if (!files.length) return;
+    await saveMediaFiles(files);
+    e.target.value = '';
+    await renderBakiMedia();
+    showToast(`${files.length}件のメディアをIndexedDBへ保存しました`);
+  });
+  document.getElementById('vnMediaClear').addEventListener('click', async () => {
+    await clearAllMedia();
+    await renderBakiMedia();
+    showToast('登録メディアを全消去しました');
+  });
+
+  /* ==================== Boot ==================== */
+  renderAll();
+})();
+</script>
+</body>
+</html>
